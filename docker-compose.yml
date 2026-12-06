@@ -1,0 +1,13 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: scrimhub
+      POSTGRES_USER: scrimhub
+      POSTGRES_PASSWORD: scrimhub
+    ports:
+      - "5432:5432"
+    volumes:
+      - scrimhub-postgres:/var/lib/postgresql/data
+volumes:
+  scrimhub-postgres:

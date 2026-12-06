@@ -1,0 +1,104 @@
+CREATE TABLE IF NOT EXISTS users (
+  id BIGSERIAL PRIMARY KEY,
+  username VARCHAR(20) NOT NULL,
+  password_hash TEXT NOT NULL,
+  role VARCHAR(10) NOT NULL DEFAULT 'PLAYER' CHECK (role IN ('PLAYER','CAPTAIN','ADMIN')),
+  riot_id VARCHAR(40),
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  failed_logins INT NOT NULL DEFAULT 0,
+  locked_until TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_login_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS users_username_ci ON users(lower(username));
+
+CREATE TABLE IF NOT EXISTS teams (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(30) NOT NULL,
+  tag VARCHAR(5) NOT NULL,
+  captain_id BIGINT NOT NULL REFERENCES users(id),
+  join_code VARCHAR(12) NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS teams_name_ci ON teams(lower(name));
+
+CREATE TABLE IF NOT EXISTS team_members (
+  team_id BIGINT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  joined_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY(team_id, user_id),
+  UNIQUE(user_id)
+);
+CREATE TABLE IF NOT EXISTS maps (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(30) NOT NULL UNIQUE,
+  active BOOLEAN NOT NULL DEFAULT TRUE
+);
+CREATE TABLE IF NOT EXISTS agents (
+  id BIGSERIAL PRIMARY KEY,
+  name VARCHAR(30) NOT NULL UNIQUE,
+  role VARCHAR(12) NOT NULL CHECK(role IN ('Duelist','Initiator','Controller','Sentinel'))
+);
+CREATE TABLE IF NOT EXISTS scrims (
+  id BIGSERIAL PRIMARY KEY,
+  team_a_id BIGINT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  team_b_id BIGINT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  proposed_by BIGINT NOT NULL REFERENCES users(id),
+  scheduled_at TIMESTAMPTZ NOT NULL,
+  notes VARCHAR(200),
+  status VARCHAR(10) NOT NULL DEFAULT 'PROPOSED' CHECK(status IN ('PROPOSED','ACCEPTED','DECLINED','CANCELLED','COMPLETED')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK(team_a_id <> team_b_id)
+);
+CREATE INDEX IF NOT EXISTS scrims_team_a ON scrims(team_a_id);
+CREATE INDEX IF NOT EXISTS scrims_team_b ON scrims(team_b_id);
+CREATE TABLE IF NOT EXISTS matches (
+  id BIGSERIAL PRIMARY KEY,
+  scrim_id BIGINT NOT NULL UNIQUE REFERENCES scrims(id) ON DELETE CASCADE,
+  map_id BIGINT NOT NULL REFERENCES maps(id),
+  team_a_score INT NOT NULL CHECK(team_a_score BETWEEN 0 AND 50),
+  team_b_score INT NOT NULL CHECK(team_b_score BETWEEN 0 AND 50),
+  winner_team_id BIGINT NOT NULL REFERENCES teams(id),
+  recorded_by BIGINT NOT NULL REFERENCES users(id),
+  recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK(team_a_score <> team_b_score)
+);
+CREATE TABLE IF NOT EXISTS match_player_stats (
+  id BIGSERIAL PRIMARY KEY,
+  match_id BIGINT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  user_id BIGINT NOT NULL REFERENCES users(id),
+  team_id BIGINT NOT NULL REFERENCES teams(id),
+  agent_id BIGINT NOT NULL REFERENCES agents(id),
+  kills INT NOT NULL CHECK(kills BETWEEN 0 AND 100),
+  deaths INT NOT NULL CHECK(deaths BETWEEN 0 AND 100),
+  assists INT NOT NULL CHECK(assists BETWEEN 0 AND 100),
+  acs INT NOT NULL CHECK(acs BETWEEN 0 AND 1000),
+  UNIQUE(match_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS team_stats (
+  team_id BIGINT PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE,
+  played INT NOT NULL DEFAULT 0,
+  wins INT NOT NULL DEFAULT 0,
+  losses INT NOT NULL DEFAULT 0,
+  rounds_won INT NOT NULL DEFAULT 0,
+  rounds_lost INT NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS player_stats (
+  user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  matches INT NOT NULL DEFAULT 0,
+  kills INT NOT NULL DEFAULT 0,
+  deaths INT NOT NULL DEFAULT 0,
+  assists INT NOT NULL DEFAULT 0,
+  acs_sum BIGINT NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  action VARCHAR(40) NOT NULL,
+  entity VARCHAR(30),
+  entity_id BIGINT,
+  ip VARCHAR(45),
+  detail VARCHAR(300),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS audit_created ON audit_log(created_at DESC);

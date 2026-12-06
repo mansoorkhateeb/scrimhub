@@ -1,0 +1,13 @@
+.env
+.env.local
+node_modules/
+.next/
+target/
+*.log
+
+# private docs
+docs/ScrimHub_Project_Report.docx
+SCRIMHUB_PROJECT_SPEC.md
+PROJECT_OVERVIEW.md
+IMPLEMENTATION_PLAN.md
+DECISIONS.md
